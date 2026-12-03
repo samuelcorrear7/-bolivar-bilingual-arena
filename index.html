@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="es">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Bolívar Bilingual Arena</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+
+<body>
+  <main class="app">
+
+    <!-- START -->
+    <section id="screen-start" class="screen active">
+      <p class="kicker">High School · Idioms &amp; Academic Vocabulary</p>
+      <h1 class="title">Bolívar<br><span>Bilingual Arena</span></h1>
+      <p class="subtitle">12 preguntas · 15 segundos cada una<br><small>12 questions · 15 seconds each</small></p>
+      <p class="label">Elige el modo / Choose mode</p>
+      <div class="modes" role="radiogroup" aria-label="Modo de juego">
+        <button class="mode selected" data-mode="en-es" role="radio" aria-checked="true">EN <b>→</b> ES</button>
+        <button class="mode" data-mode="es-en" role="radio" aria-checked="false">ES <b>→</b> EN</button>
+      </div>
+      <button id="btn-start" class="btn primary">¡Comenzar! / Start</button>
+    </section>
+
+    <!-- GAME -->
+    <section id="screen-game" class="screen">
+      <header class="hud">
+        <div class="hud-item"><span class="hud-label">Pregunta</span><span id="progress">1/12</span></div>
+        <div class="hud-item streak" id="streak-box"><span class="hud-label">Racha</span><span>🔥 <span
+              id="streak">0</span></span></div>
+        <div class="hud-item"><span class="hud-label">Puntos</span><span id="score">0</span></div>
+      </header>
+
+      <div class="timer" aria-hidden="true">
+        <div id="timer-bar"></div>
+      </div>
+      <div class="timer-num"><span id="timer-text">15</span>s</div>
+
+      <div class="card">
+        <span id="q-type" class="tag">Idiom</span>
+        <p class="q-prompt" id="q-prompt"></p>
+        <h2 id="q-text"></h2>
+      </div>
+
+      <div id="options" class="options"></div>
+
+      <div id="feedback" class="feedback hidden" role="status" aria-live="polite">
+        <strong id="fb-title"></strong>
+        <p id="fb-text"></p>
+        <button id="btn-next" class="btn primary">Siguiente / Next ↵</button>
+      </div>
+    </section>
+
+    <!-- END -->
+    <section id="screen-end" class="screen">
+      <p class="kicker">Resultado final / Final result</p>
+      <h2 class="rank" id="rank"></h2>
+      <div class="big-score"><span id="final-score">0</span><small>puntos</small></div>
+      <div class="stats">
+        <div><b id="final-correct">0/12</b><span>Aciertos</span></div>
+        <div><b id="final-accuracy">0%</b><span>Precisión</span></div>
+        <div><b id="final-streak">0</b><span>Mejor racha</span></div>
+      </div>
+      <button id="btn-restart" class="btn primary">Jugar de nuevo / Play again</button>
+    </section>
+
+  </main>
+  <script src="actions.js"></script>
+</body>
+
+</html>
