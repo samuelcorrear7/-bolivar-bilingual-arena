@@ -85,6 +85,141 @@ let mode = "en-es";
 let questions = [], index = 0, score = 0, streak = 0, bestStreak = 0, correctCount = 0;
 let timeLeft = TIME_LIMIT, timerId = null, answered = false;
 
+// ---------- i18n (UI language, independent from game mode) ----------
+const I18N = {
+  es: {
+    kicker: "High School · Modismos y vocabulario académico",
+    subtitle: "12 preguntas · 15 segundos cada una",
+    chooseMode: "Elige el modo",
+    modeGroup: "Modo de juego",
+    langGroup: "Idioma de la interfaz",
+    start: "¡Comenzar!",
+    question: "Pregunta",
+    streak: "Racha",
+    points: "Puntos",
+    secUnit: "s",
+    typeIdiom: "Modismo",
+    typeVocab: "Vocabulario",
+    promptEnEs: "¿Qué significa en español?",
+    promptEsEn: "¿Cómo se dice en inglés?",
+    correct: "✅ ¡Correcto! +{n}",
+    wrong: "❌ Incorrecto",
+    timeUp: "⏰ ¡Se acabó el tiempo!",
+    next: "Siguiente ↵",
+    results: "Ver resultado ↵",
+    finalResult: "Resultado final",
+    pointsLower: "puntos",
+    hits: "Aciertos",
+    accuracy: "Precisión",
+    bestStreak: "Mejor racha",
+    playAgain: "Jugar de nuevo",
+    rank90: "🏆 Maestro Bilingüe",
+    rank70: "⚡ Estudiante Avanzado",
+    rank50: "📘 En progreso",
+    rank0: "🌱 ¡Sigue practicando!",
+    soundMute: "Silenciar sonido",
+    soundUnmute: "Activar sonido"
+  },
+  en: {
+    kicker: "High School · Idioms & Academic Vocabulary",
+    subtitle: "12 questions · 15 seconds each",
+    chooseMode: "Choose mode",
+    modeGroup: "Game mode",
+    langGroup: "Interface language",
+    start: "Start!",
+    question: "Question",
+    streak: "Streak",
+    points: "Points",
+    secUnit: "s",
+    typeIdiom: "Idiom",
+    typeVocab: "Vocabulary",
+    promptEnEs: "What does it mean in Spanish?",
+    promptEsEn: "How do you say it in English?",
+    correct: "✅ Correct! +{n}",
+    wrong: "❌ Wrong",
+    timeUp: "⏰ Time's up!",
+    next: "Next ↵",
+    results: "See results ↵",
+    finalResult: "Final result",
+    pointsLower: "points",
+    hits: "Correct",
+    accuracy: "Accuracy",
+    bestStreak: "Best streak",
+    playAgain: "Play again",
+    rank90: "🏆 Bilingual Master",
+    rank70: "⚡ Advanced Student",
+    rank50: "📘 In progress",
+    rank0: "🌱 Keep practicing!",
+    soundMute: "Mute sound",
+    soundUnmute: "Unmute sound"
+  }
+};
+
+const savedLang = localStorage.getItem("bba-lang");
+let lang = savedLang === "en" || savedLang === "es"
+  ? savedLang
+  : (navigator.language || "es").toLowerCase().startsWith("en") ? "en" : "es";
+
+function t(key, vars = {}) {
+  let s = (I18N[lang] && I18N[lang][key]) || I18N.es[key] || key;
+  for (const k in vars) s = s.replace(`{${k}}`, vars[k]);
+  return s;
+}
+
+// Explanations are stored as "ES. / EN." in one string; show only the active language.
+function explainFor(q) {
+  const parts = q.explain.split(" / ");
+  return lang === "en" && parts[1] ? parts[1] : parts[0];
+}
+
+// Dynamic UI state (so text can be re-rendered on language change without losing progress)
+let lastResult = null;   // { kind: "ok"|"wrong"|"timeout", gained }
+let gameOver = false;
+
+function renderQuestionTexts() {
+  if (!questions.length || !questions[index]) return;
+  const q = questions[index];
+  $("q-type").textContent = t(q.type === "Idiom" ? "typeIdiom" : "typeVocab");
+  $("q-prompt").textContent = t(mode === "en-es" ? "promptEnEs" : "promptEsEn");
+}
+
+function renderFeedbackTexts() {
+  const nextKey = questions.length && index === questions.length - 1 ? "results" : "next";
+  $("btn-next").textContent = t(nextKey);
+  if (!lastResult || !questions[index]) return;
+  const q = questions[index];
+  $("fb-title").textContent =
+    lastResult.kind === "ok" ? t("correct", { n: lastResult.gained }) :
+      lastResult.kind === "wrong" ? t("wrong") : t("timeUp");
+  $("fb-text").textContent = `${q.en} = ${q.es}. ${explainFor(q)}`;
+}
+
+function renderEndTexts() {
+  const total = questions.length;
+  const acc = total ? Math.round((correctCount / total) * 100) : 0;
+  $("rank").textContent = t(acc >= 90 ? "rank90" : acc >= 70 ? "rank70" : acc >= 50 ? "rank50" : "rank0");
+}
+
+function applyLang() {
+  document.documentElement.lang = lang;
+  document.querySelectorAll("[data-i18n]").forEach((el) => { el.textContent = t(el.dataset.i18n); });
+  document.querySelectorAll("[data-i18n-aria]").forEach((el) => { el.setAttribute("aria-label", t(el.dataset.i18nAria)); });
+  document.querySelectorAll(".lang-btn").forEach((b) =>
+    b.setAttribute("aria-pressed", String(b.dataset.lang === lang)));
+  renderSoundBtn();
+  renderQuestionTexts();
+  renderFeedbackTexts();
+  if (gameOver) renderEndTexts();
+}
+
+function setLang(l) {
+  if (l === lang) return;
+  lang = l;
+  localStorage.setItem("bba-lang", l);
+  applyLang();
+  // purely presentational: timer, score, streak, options are untouched
+}
+
 // ---------- Sound (Web Audio API, no external files) ----------
 let audioCtx = null;
 let soundOn = localStorage.getItem("bba-sound") !== "off";
@@ -153,7 +288,8 @@ function renderSoundBtn() {
   b.textContent = soundOn ? "🔊" : "🔇";
   b.classList.toggle("muted", !soundOn);
   b.setAttribute("aria-pressed", String(soundOn));
-  b.setAttribute("aria-label", soundOn ? "Silenciar sonido / Mute sound" : "Activar sonido / Unmute sound");
+  b.setAttribute("aria-label", t(soundOn ? "soundMute" : "soundUnmute"));
+  b.title = t(soundOn ? "soundMute" : "soundUnmute");
 }
 
 function toggleSound() {
@@ -193,6 +329,7 @@ document.querySelectorAll(".mode").forEach((btn) => {
 function startGame() {
   questions = shuffle(QUESTIONS);
   index = 0; score = 0; streak = 0; bestStreak = 0; correctCount = 0;
+  gameOver = false; lastResult = null;
   updateHud();
   show("game");
   loadQuestion();
@@ -209,9 +346,9 @@ function loadQuestion() {
   answered = false;
   const q = questions[index];
   const enToEs = mode === "en-es";
-  $("q-type").textContent = q.type;
-  $("q-prompt").textContent = enToEs ? "¿Qué significa en español?" : "What does it mean in English?";
   $("q-text").textContent = enToEs ? q.en : q.es;
+  lastResult = null;
+  renderQuestionTexts();
 
   const correct = enToEs ? q.es : q.en;
   const wrong = enToEs ? q.wrongES : q.wrongEN;
@@ -291,17 +428,15 @@ function answer(btn, correct) {
     score += gained;
     fb.classList.add("ok");
     playSfx("correct", streak);
-    $("fb-title").textContent = `✅ ¡Correcto! +${gained}`;
+    lastResult = { kind: "ok", gained };
   } else {
     streak = 0;
     if (btn) btn.classList.add("wrong");
     fb.classList.add("bad");
     playSfx(btn ? "wrong" : "timeout");
-    $("fb-title").textContent = btn ? "❌ Incorrecto / Wrong" : "⏰ ¡Tiempo! / Time's up";
+    lastResult = { kind: btn ? "wrong" : "timeout", gained: 0 };
   }
-  const q = questions[index];
-  $("fb-text").textContent = `${q.en} = ${q.es}. ${q.explain}`;
-  $("btn-next").textContent = index === questions.length - 1 ? "Ver resultado / Results ↵" : "Siguiente / Next ↵";
+  renderFeedbackTexts();
   updateHud();
   $("btn-next").focus();
 }
@@ -319,16 +454,17 @@ function endGame() {
   $("final-correct").textContent = `${correctCount}/${total}`;
   $("final-accuracy").textContent = `${acc}%`;
   $("final-streak").textContent = bestStreak;
-  $("rank").textContent =
-    acc >= 90 ? "🏆 Maestro Bilingüe" :
-      acc >= 70 ? "⚡ Estudiante Avanzado" :
-        acc >= 50 ? "📘 En progreso" : "🌱 ¡Sigue practicando!";
+  renderEndTexts();
+  gameOver = true;
   show("end");
   playSfx("win");
 }
 
 $("btn-sound").addEventListener("click", (e) => { toggleSound(); e.currentTarget.blur(); });
 renderSoundBtn();
+document.querySelectorAll(".lang-btn").forEach((b) =>
+  b.addEventListener("click", () => { setLang(b.dataset.lang); b.blur(); }));
+applyLang();
 $("btn-start").addEventListener("click", () => { getCtx(); startGame(); }); // unlock audio on first gesture
 $("btn-next").addEventListener("click", next);
 $("btn-restart").addEventListener("click", () => show("start"));
