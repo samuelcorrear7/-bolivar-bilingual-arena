@@ -85,6 +85,84 @@ let mode = "en-es";
 let questions = [], index = 0, score = 0, streak = 0, bestStreak = 0, correctCount = 0;
 let timeLeft = TIME_LIMIT, timerId = null, answered = false;
 
+// ---------- Sound (Web Audio API, no external files) ----------
+let audioCtx = null;
+let soundOn = localStorage.getItem("bba-sound") !== "off";
+
+function getCtx() {
+  if (!audioCtx) {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return null;
+    audioCtx = new AC();
+  }
+  if (audioCtx.state === "suspended") audioCtx.resume();
+  return audioCtx;
+}
+
+// Play one note: freq (Hz), start offset (s), duration (s), waveform, volume
+function tone(freq, start, dur, type = "sine", vol = 0.2, endFreq = null) {
+  const ctx = getCtx();
+  if (!ctx) return;
+  const t0 = ctx.currentTime + start;
+  const osc = ctx.createOscillator();
+  const gain = ctx.createGain();
+  osc.type = type;
+  osc.frequency.setValueAtTime(freq, t0);
+  if (endFreq) osc.frequency.exponentialRampToValueAtTime(endFreq, t0 + dur);
+  gain.gain.setValueAtTime(0.0001, t0);
+  gain.gain.exponentialRampToValueAtTime(vol, t0 + 0.02);
+  gain.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+  osc.connect(gain).connect(ctx.destination);
+  osc.start(t0);
+  osc.stop(t0 + dur + 0.05);
+}
+
+const SFX = {
+  // Bright rising chime; pitch climbs with the streak
+  correct(streakLevel = 1) {
+    const base = 523.25 * Math.pow(1.0595, Math.min(streakLevel - 1, 7));
+    tone(base, 0, 0.15, "triangle", 0.22);
+    tone(base * 1.5, 0.1, 0.25, "triangle", 0.22);
+  },
+  // Low descending buzz
+  wrong() {
+    tone(220, 0, 0.3, "sawtooth", 0.15, 110);
+    tone(165, 0.15, 0.35, "square", 0.1, 80);
+  },
+  // Three urgent beeps then a drop
+  timeout() {
+    [0, 0.18, 0.36].forEach((s) => tone(880, s, 0.12, "square", 0.12));
+    tone(440, 0.6, 0.5, "sawtooth", 0.14, 120);
+  },
+  // Victory fanfare (C-E-G-C arpeggio + chord)
+  win() {
+    [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => tone(f, i * 0.14, 0.3, "triangle", 0.22));
+    [523.25, 659.25, 783.99, 1046.5].forEach((f) => tone(f, 0.6, 0.9, "sine", 0.12));
+  },
+  // Soft tick for the last seconds
+  tick() { tone(1000, 0, 0.05, "sine", 0.08); }
+};
+
+function playSfx(name, ...args) {
+  if (!soundOn) return;
+  try { SFX[name](...args); } catch (e) { /* audio unavailable */ }
+}
+
+function renderSoundBtn() {
+  const b = $("btn-sound");
+  b.textContent = soundOn ? "🔊" : "🔇";
+  b.classList.toggle("muted", !soundOn);
+  b.setAttribute("aria-pressed", String(soundOn));
+  b.setAttribute("aria-label", soundOn ? "Silenciar sonido / Mute sound" : "Activar sonido / Unmute sound");
+}
+
+function toggleSound() {
+  soundOn = !soundOn;
+  localStorage.setItem("bba-sound", soundOn ? "on" : "off");
+  renderSoundBtn();
+  if (soundOn) tone(660, 0, 0.12, "triangle", 0.18); // confirmation blip
+}
+
 function show(name) {
   Object.values(screens).forEach((s) => s.classList.remove("active"));
   screens[name].classList.add("active");
@@ -171,6 +249,7 @@ function startTimer() {
   timerId = setInterval(() => {
     timeLeft--;
     renderTimer();
+    if (timeLeft > 0 && timeLeft <= 3) playSfx("tick");
     if (timeLeft <= 0) {
       clearInterval(timerId);
       answer(null, currentCorrect());
@@ -211,11 +290,13 @@ function answer(btn, correct) {
     const gained = 100 + Math.round((timeLeft / TIME_LIMIT) * 50) + (streak - 1) * 10;
     score += gained;
     fb.classList.add("ok");
+    playSfx("correct", streak);
     $("fb-title").textContent = `✅ ¡Correcto! +${gained}`;
   } else {
     streak = 0;
     if (btn) btn.classList.add("wrong");
     fb.classList.add("bad");
+    playSfx(btn ? "wrong" : "timeout");
     $("fb-title").textContent = btn ? "❌ Incorrecto / Wrong" : "⏰ ¡Tiempo! / Time's up";
   }
   const q = questions[index];
@@ -243,9 +324,12 @@ function endGame() {
       acc >= 70 ? "⚡ Estudiante Avanzado" :
         acc >= 50 ? "📘 En progreso" : "🌱 ¡Sigue practicando!";
   show("end");
+  playSfx("win");
 }
 
-$("btn-start").addEventListener("click", startGame);
+$("btn-sound").addEventListener("click", (e) => { toggleSound(); e.currentTarget.blur(); });
+renderSoundBtn();
+$("btn-start").addEventListener("click", () => { getCtx(); startGame(); }); // unlock audio on first gesture
 $("btn-next").addEventListener("click", next);
 $("btn-restart").addEventListener("click", () => show("start"));
 
